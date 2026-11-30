@@ -95,10 +95,16 @@ impl PtyIo {
 
 async fn write_all(fd: &AsyncFd<File>, mut bytes: &[u8]) -> io::Result<()> {
     while !bytes.is_empty() {
-        match fd
-            .async_io(Interest::WRITABLE, |mut file| file.write(bytes))
-            .await
-        {
+        let mut ready = fd.writable().await?;
+        // Linux can report EAGAIN with a full input queue after the slave closes.
+        // Hangup remains ready, so waiting for writability again would spin.
+        if ready.ready().is_write_closed() {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        let Ok(result) = ready.try_io(|fd| fd.get_ref().write(bytes)) else {
+            continue;
+        };
+        match result {
             Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
             Ok(count) => bytes = &bytes[count..],
             Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
