@@ -4,8 +4,7 @@ set -euo pipefail
 output=$(realpath -m "${1:?Usage: $0 OUTPUT_DIRECTORY}")
 cd "$(dirname "$0")/.."
 
-# Release tags change workspace versions in Cargo.toml.
-(cd codex-rs && cargo update --workspace)
+python3 scripts/mori_lock_versions.py codex-rs/Cargo.lock
 
 bazel --output_user_root="$output/bazel" build \
     --jobs="${BUILD_JOBS:-8}" \
