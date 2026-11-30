@@ -10,7 +10,7 @@ and unified exec available.
 Run on an x86-64 Linux build machine, including Ubuntu WSL on Windows. Install
 the Bazel version in `.bazelversion`, the Rust toolchain in
 `codex-rs/rust-toolchain.toml`, Git, GNU binutils and standard build tools.
-Use a disposable Git checkout because Cargo updates the release workspace lock.
+Use a disposable Git checkout because the script updates the release workspace lock.
 
 ```sh
 git clone --branch mori/0.169.1 https://github.com/hesoyamlp1/codex.git
@@ -27,6 +27,25 @@ switching. Record the existing `readlink /usr/bin/codex` target. The release
 operator can then atomically replace the symlink with one to the new `bin/codex`
 and restart the service. Roll back by restoring the recorded target and
 restarting the service again.
+
+## Build on an Apple Silicon Mac
+
+When no Linux machine with good GitHub access is available, cross-build only
+`codex` on a Mac. Install Homebrew `make`, the Bazel version in
+`.bazelversion` (Bazelisk works) and the Rust toolchain. Pass the SHA-256 of the
+`codex-resources/bwrap` file from the same upstream npm release (0.169.1:
+`15fd5f2673d2e1c2f80e34e5108462fd014f5e8bbc7b0731f1ab23d1ff1ac140`). The script
+edits tracked Bazel files, so use a disposable checkout.
+
+```sh
+scripts/build-mori-linux-x64-macos.sh /absolute/path/to/build BWRAP_SHA256
+```
+
+Copy the upstream npm install of the same version (hard links are enough) to
+`/root/.mori/runtime-upgrades/codex-VERSION-moriN/` and replace only
+`node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex`.
+`codex-code-mode-host`, ripgrep and bwrap stay upstream: the PTY writer runs in
+`codex`. Point `/usr/bin/codex` at that copy's `node_modules/@openai/codex/bin/codex.js`.
 
 ## Upgrade
 
