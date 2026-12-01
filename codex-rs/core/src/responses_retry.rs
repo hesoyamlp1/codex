@@ -158,9 +158,16 @@ pub(crate) async fn handle_response_stream_error(
         retry_state.retries = retry_count;
         log_retry(request, turn_context, &err, retry_count, max_retries, delay);
 
+        // Use one clock sample so local backoff telemetry retains the selected delay.
+        let now = Instant::now();
+        let retry_at = retry_after.map(RetryAfter::deadline).unwrap_or(now + delay);
+        let delay = retry_at.saturating_duration_since(now);
         // In release builds, hide the first websocket retry notification to reduce noisy
         // transient reconnect messages. In debug builds, keep full visibility for diagnosis.
+        // Mori: a first retry that waits seconds or more (429 Retry-After, minutes long) is
+        // reported too, with the wait, so clients do not show a silent in-progress turn.
         let report_error = retry_count > 1
+            || delay >= std::time::Duration::from_secs(5)
             || cfg!(debug_assertions)
             || !sess.services.model_client.responses_websocket_enabled();
         if report_error {
@@ -168,15 +175,14 @@ pub(crate) async fn handle_response_stream_error(
             // happening instead of staring at a seemingly frozen screen.
             sess.notify_stream_error(
                 turn_context,
-                format!("Reconnecting... {retry_count}/{max_retries}"),
+                format!(
+                    "Reconnecting... {retry_count}/{max_retries} (retry in {}s)",
+                    delay.as_secs()
+                ),
                 err,
             )
             .await;
         }
-        // Use one clock sample so local backoff telemetry retains the selected delay.
-        let now = Instant::now();
-        let retry_at = retry_after.map(RetryAfter::deadline).unwrap_or(now + delay);
-        let delay = retry_at.saturating_duration_since(now);
         codex_client::record_retry!(retry_count, delay, operation);
         tokio::time::sleep_until(retry_at).await;
         return Ok(());
