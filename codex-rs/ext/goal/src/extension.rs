@@ -594,8 +594,7 @@ where
         } else {
             ToolExposure::Direct
         };
-        let max_goal_token_budget = config.and_then(|config| config.max_goal_token_budget);
-
+        // Mori：模型只拿到读取和更新目标的工具，不能自己新建目标；用户经 thread/goal/set 设目标不受影响。
         let tools = [
             GoalToolExecutor::get(
                 runtime.thread_id(),
@@ -604,14 +603,6 @@ where
                 self.analytics.clone(),
                 self.event_emitter.clone(),
                 self.metrics.clone(),
-            ),
-            GoalToolExecutor::create(
-                &runtime,
-                Arc::clone(&self.state_dbs),
-                self.analytics.clone(),
-                self.event_emitter.clone(),
-                self.metrics.clone(),
-                max_goal_token_budget,
             ),
             GoalToolExecutor::update(
                 runtime.thread_id(),
